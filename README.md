@@ -37,3 +37,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 4. Tap **Start Floating Lyrics Overlay**, open **JioSaavn**, and play a song.
 
 Lyrics come from [LRCLIB](https://lrclib.net), so the phone needs an internet connection. Use the **−0.5s / +0.5s** buttons if the lyrics run ahead of or behind the song, and tap any line to seek to it.
+
+### Floating window controls
+- **⌄** shrinks the lyrics card into a compact pill (tap the pill to expand it again).
+- **—** (on the card or the pill) minimizes everything into a small album-art bubble docked to the nearest side of the screen. Drag it up or down, or flick it to the other side; it snaps to the edge. Tap it to restore. The bubble dims while playback is paused.
+- **✕** closes the overlay.

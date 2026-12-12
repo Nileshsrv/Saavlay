@@ -19,6 +19,7 @@
             android:id="@+id/pillArt"
             android:layout_width="32dp"
             android:layout_height="32dp"
+            android:background="@drawable/bg_art_rounded"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_music" />
 
@@ -41,9 +42,38 @@
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Play or pause"
             android:src="@android:drawable/ic_media_pause"
             android:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/pillMinimize"
+            android:layout_width="28dp"
+            android:layout_height="32dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Minimize to screen edge"
+            android:src="@drawable/ic_minimize"
+            android:tint="#CCFFFFFF" />
     </LinearLayout>
+
+    <!-- Minimized bubble, docked to the side of the screen -->
+    <FrameLayout
+        android:id="@+id/miniContainer"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:background="@drawable/bg_mini"
+        android:contentDescription="Restore lyrics overlay"
+        android:padding="4dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/miniArt"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_art_rounded"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music" />
+    </FrameLayout>
 
     <!-- Expanded synced-lyrics & mini-player card -->
     <LinearLayout
@@ -65,6 +95,7 @@
                 android:id="@+id/cardArt"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
+                android:background="@drawable/bg_art_rounded"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music" />
 
@@ -102,7 +133,17 @@
                 android:layout_width="30dp"
                 android:layout_height="30dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Collapse to pill"
                 android:src="@android:drawable/arrow_down_float"
+                android:tint="#FFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btnMinimize"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Minimize to screen edge"
+                android:src="@drawable/ic_minimize"
                 android:tint="#FFFFFF" />
 
             <ImageButton

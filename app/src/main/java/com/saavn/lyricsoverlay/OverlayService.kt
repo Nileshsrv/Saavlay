@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.view.doOnNextLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,8 +70,17 @@ class OverlayService : Service() {
     private lateinit var lyricsList: LinearLayout
     private lateinit var btnPlayPause: ImageButton
 
+    private lateinit var miniContainer: View
+    private lateinit var miniArt: ImageView
+
     // State
-    private var isExpanded = true
+    /** CARD = full lyrics card, PILL = compact pill, MINI = small bubble docked to a screen edge. */
+    private enum class Mode { CARD, PILL, MINI }
+
+    private var mode = Mode.CARD
+    private var modeBeforeMini = Mode.CARD
+    private var xBeforeMini = 0
+    private val isExpanded get() = mode == Mode.CARD
     private var currentTrackKey = ""
     private var lines: List<LyricLine> = emptyList()
     private var lineViews: List<TextView> = emptyList()
@@ -165,9 +175,18 @@ class OverlayService : Service() {
         lyricsList = rootView.findViewById(R.id.lyricsList)
         btnPlayPause = rootView.findViewById(R.id.btnPlayPause)
 
-        rootView.findViewById<View>(R.id.btnCollapse).setOnClickListener { setExpanded(false) }
+        miniContainer = rootView.findViewById(R.id.miniContainer)
+        miniArt = rootView.findViewById(R.id.miniArt)
+
+        // Clip album art to its rounded-square background (android:clipToOutline is API 31+ only).
+        for (art in listOf(pillArt, cardArt, miniArt)) art.clipToOutline = true
+
+        rootView.findViewById<View>(R.id.btnCollapse).setOnClickListener { setMode(Mode.PILL) }
+        rootView.findViewById<View>(R.id.btnMinimize).setOnClickListener { minimizeToEdge() }
+        rootView.findViewById<View>(R.id.pillMinimize).setOnClickListener { minimizeToEdge() }
         rootView.findViewById<View>(R.id.btnClose).setOnClickListener { stopSelf() }
-        pillContainer.setOnClickListener { setExpanded(true) }
+        pillContainer.setOnClickListener { setMode(Mode.CARD) }
+        miniContainer.setOnClickListener { restoreFromMini() }
 
         pillPlayPause.setOnClickListener { tracker.togglePlayPause() }
         btnPlayPause.setOnClickListener { tracker.togglePlayPause() }
@@ -185,8 +204,9 @@ class OverlayService : Service() {
 
         attachDragListener(pillContainer)
         attachDragListener(rootView.findViewById(R.id.cardHeader))
+        attachDragListener(miniContainer)
 
-        setExpanded(true)
+        setMode(Mode.CARD)
         windowManager.addView(rootView, layoutParams)
     }
 
@@ -217,7 +237,13 @@ class OverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) v.performClick()
+                    if (!moved) {
+                        v.performClick()
+                    } else if (mode == Mode.MINI) {
+                        dockToNearestEdge()
+                    } else {
+                        clampToScreen()
+                    }
                     true
                 }
                 else -> false
@@ -225,14 +251,67 @@ class OverlayService : Service() {
         }
     }
 
-    private fun setExpanded(expanded: Boolean) {
-        isExpanded = expanded
-        if (!expanded) {
+    private fun setMode(newMode: Mode) {
+        mode = newMode
+        if (newMode != Mode.CARD) {
             pillText.text = lineViews.getOrNull(activeIndex)?.text ?: cardTitle.text
         }
-        pillContainer.visibility = if (expanded) View.GONE else View.VISIBLE
-        cardContainer.visibility = if (expanded) View.VISIBLE else View.GONE
+        cardContainer.visibility = if (newMode == Mode.CARD) View.VISIBLE else View.GONE
+        pillContainer.visibility = if (newMode == Mode.PILL) View.VISIBLE else View.GONE
+        miniContainer.visibility = if (newMode == Mode.MINI) View.VISIBLE else View.GONE
     }
+
+    /** One tap: shrink the card or pill into a small bubble on the nearest side of the screen. */
+    private fun minimizeToEdge() {
+        if (mode == Mode.MINI) return
+        val centerX = layoutParams.x + rootView.width / 2
+        modeBeforeMini = mode
+        xBeforeMini = layoutParams.x
+        setMode(Mode.MINI)
+        dockToEdge(rightSide = centerX > screenSize().first / 2)
+    }
+
+    /** Tap the bubble: bring back whichever view (card or pill) was open, at the bubble's height. */
+    private fun restoreFromMini() {
+        setMode(modeBeforeMini)
+        layoutParams.x = xBeforeMini
+        windowManager.updateViewLayout(rootView, layoutParams)
+        // The window resizes to the restored view on the next layout pass; keep it on-screen.
+        rootView.doOnNextLayout { clampToScreen() }
+    }
+
+    private fun dockToNearestEdge() {
+        val centerX = layoutParams.x + miniSizePx() / 2
+        dockToEdge(rightSide = centerX > screenSize().first / 2)
+    }
+
+    private fun dockToEdge(rightSide: Boolean) {
+        val (screenW, screenH) = screenSize()
+        val size = miniSizePx()
+        val margin = dp(6f).toInt()
+        layoutParams.x = if (rightSide) screenW - size - margin else margin
+        layoutParams.y = layoutParams.y.coerceIn(0, (screenH - size).coerceAtLeast(0))
+        windowManager.updateViewLayout(rootView, layoutParams)
+    }
+
+    private fun clampToScreen() {
+        if (!rootView.isAttachedToWindow) return
+        val (screenW, screenH) = screenSize()
+        layoutParams.x = layoutParams.x.coerceIn(0, (screenW - rootView.width).coerceAtLeast(0))
+        layoutParams.y = layoutParams.y.coerceIn(0, (screenH - rootView.height).coerceAtLeast(0))
+        windowManager.updateViewLayout(rootView, layoutParams)
+    }
+
+    private fun miniSizePx(): Int = miniContainer.width.takeIf { it > 0 } ?: dp(52f).toInt()
+
+    private fun screenSize(): Pair<Int, Int> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        }
 
     private fun updateOffsetLabel() {
         val sign = if (offsetSec >= 0) "+" else ""
@@ -247,6 +326,7 @@ class OverlayService : Service() {
             cardTitle.text = getString(R.string.waiting_for_saavn)
             cardArtist.text = getString(R.string.play_a_song_hint)
             pillText.text = getString(R.string.waiting_for_saavn)
+            miniArt.alpha = 0.55f
             showStatusMessage(getString(R.string.play_a_song_hint))
             return
         }
@@ -254,6 +334,7 @@ class OverlayService : Service() {
         val iconRes = if (snapshot.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
         btnPlayPause.setImageResource(iconRes)
         pillPlayPause.setImageResource(iconRes)
+        miniArt.alpha = if (snapshot.isPlaying) 1f else 0.55f
 
         val key = "${snapshot.title}|${snapshot.artist}"
         if (key == currentTrackKey) {
@@ -281,9 +362,11 @@ class OverlayService : Service() {
         if (artwork != null) {
             cardArt.setImageBitmap(artwork)
             pillArt.setImageBitmap(artwork)
+            miniArt.setImageBitmap(artwork)
         } else {
             cardArt.setImageResource(R.drawable.ic_music)
             pillArt.setImageResource(R.drawable.ic_music)
+            miniArt.setImageResource(R.drawable.ic_music)
         }
         theme = LyricsLib.extractCoverTheme(artwork)
         applyThemeToCard()
@@ -299,6 +382,12 @@ class OverlayService : Service() {
             setStroke(dp(1f).toInt(), 0x33FFFFFF)
         }
         cardContainer.background = bg
+
+        miniContainer.background = GradientDrawable().apply {
+            setColor(theme.baseColor)
+            cornerRadius = dp(16f)
+            setStroke(dp(1.5f).toInt(), (theme.accentColor and 0x00FFFFFF) or (0x99 shl 24))
+        }
     }
 
     private fun loadLyricsForTrack(snapshot: TrackSnapshot) {
