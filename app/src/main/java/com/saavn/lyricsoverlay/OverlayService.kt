@@ -7,10 +7,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -74,6 +77,7 @@ class OverlayService : Service() {
     private var activeIndex = -1
     private var offsetSec = 0.0
     private var theme = LyricsLib.extractCoverTheme(null)
+    private var currentArtwork: android.graphics.Bitmap? = null
     private var lyricsJob: Job? = null
     private var tickerJob: Job? = null
 
@@ -81,7 +85,15 @@ class OverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
+        // Must be called promptly after startForegroundService(), even if we bail out below.
         startForeground(NOTIF_ID, buildNotification())
+
+        // The service can be re-created by the system (START_STICKY) after the user revoked
+        // the overlay permission; adding the window would then crash the app.
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
         setupOverlayView()
 
         tracker = MediaSessionTracker(this) { snapshot ->
@@ -92,7 +104,7 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || !::tracker.isInitialized) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -106,7 +118,7 @@ class OverlayService : Service() {
         super.onDestroy()
         tickerJob?.cancel()
         lyricsJob?.cancel()
-        tracker.stop()
+        if (::tracker.isInitialized) tracker.stop()
         if (::rootView.isInitialized) {
             runCatching { windowManager.removeView(rootView) }
         }
@@ -116,7 +128,10 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun setupOverlayView() {
-        rootView = LayoutInflater.from(this).inflate(R.layout.overlay_lyrics, null)
+        // A Service context carries no app theme, so theme attributes used by the layout
+        // (e.g. ?attr/selectableItemBackgroundBorderless) would fail to resolve and crash.
+        val themedContext = ContextThemeWrapper(this, R.style.Theme_SaavnLyricsOverlay)
+        rootView = LayoutInflater.from(themedContext).inflate(R.layout.overlay_lyrics, null)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -212,18 +227,23 @@ class OverlayService : Service() {
 
     private fun setExpanded(expanded: Boolean) {
         isExpanded = expanded
+        if (!expanded) {
+            pillText.text = lineViews.getOrNull(activeIndex)?.text ?: cardTitle.text
+        }
         pillContainer.visibility = if (expanded) View.GONE else View.VISIBLE
         cardContainer.visibility = if (expanded) View.VISIBLE else View.GONE
     }
 
     private fun updateOffsetLabel() {
         val sign = if (offsetSec >= 0) "+" else ""
-        offsetLabel.text = String.format("%s%.1fs", sign, offsetSec)
+        offsetLabel.text = String.format(java.util.Locale.US, "%s%.1fs", sign, offsetSec)
     }
 
     private fun handleTrackSnapshot(snapshot: TrackSnapshot?) {
         if (snapshot == null) {
+            lyricsJob?.cancel()
             currentTrackKey = ""
+            currentArtwork = null
             cardTitle.text = getString(R.string.waiting_for_saavn)
             cardArtist.text = getString(R.string.play_a_song_hint)
             pillText.text = getString(R.string.waiting_for_saavn)
@@ -236,27 +256,38 @@ class OverlayService : Service() {
         pillPlayPause.setImageResource(iconRes)
 
         val key = "${snapshot.title}|${snapshot.artist}"
-        if (key == currentTrackKey) return
+        if (key == currentTrackKey) {
+            // Players often publish the album art in a later metadata update for the same track.
+            if (snapshot.artwork != null && snapshot.artwork !== currentArtwork) {
+                applyArtwork(snapshot.artwork)
+            }
+            return
+        }
         currentTrackKey = key
 
         cardTitle.text = snapshot.title
         cardArtist.text = snapshot.artist.ifBlank { snapshot.packageName }
         pillText.text = snapshot.title
 
-        if (snapshot.artwork != null) {
-            cardArt.setImageBitmap(snapshot.artwork)
-            pillArt.setImageBitmap(snapshot.artwork)
-        } else {
-            cardArt.setImageResource(R.drawable.ic_music)
-            pillArt.setImageResource(R.drawable.ic_music)
-        }
-
-        theme = LyricsLib.extractCoverTheme(snapshot.artwork)
-        applyThemeToCard()
+        applyArtwork(snapshot.artwork)
 
         offsetSec = 0.0
         updateOffsetLabel()
         loadLyricsForTrack(snapshot)
+    }
+
+    private fun applyArtwork(artwork: android.graphics.Bitmap?) {
+        currentArtwork = artwork
+        if (artwork != null) {
+            cardArt.setImageBitmap(artwork)
+            pillArt.setImageBitmap(artwork)
+        } else {
+            cardArt.setImageResource(R.drawable.ic_music)
+            pillArt.setImageResource(R.drawable.ic_music)
+        }
+        theme = LyricsLib.extractCoverTheme(artwork)
+        applyThemeToCard()
+        lineViews.getOrNull(activeIndex)?.setTextColor(theme.accentColor)
     }
 
     private fun applyThemeToCard() {
@@ -347,7 +378,8 @@ class OverlayService : Service() {
             lineViews[activeIndex].apply {
                 setTextColor(0x88FFFFFF.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setTypeface(typeface, android.graphics.Typeface.NORMAL)
+                // setTypeface(typeface, NORMAL) would keep an already-bold typeface bold.
+                typeface = Typeface.DEFAULT
             }
         }
         activeIndex = newIdx
@@ -356,7 +388,7 @@ class OverlayService : Service() {
             tv.apply {
                 setTextColor(theme.accentColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                typeface = Typeface.DEFAULT_BOLD
             }
             if (!isExpanded) {
                 pillText.text = tv.text

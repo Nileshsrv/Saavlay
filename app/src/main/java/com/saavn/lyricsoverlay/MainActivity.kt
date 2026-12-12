@@ -1,7 +1,10 @@
 package com.saavn.lyricsoverlay
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +17,10 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.switchmaterial.SwitchMaterial
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val REQ_POST_NOTIFICATIONS = 42
+    }
 
     private lateinit var statusNotif: TextView
     private lateinit var statusOverlay: TextView
@@ -28,7 +35,13 @@ class MainActivity : AppCompatActivity() {
         switchSaavnOnly = findViewById(R.id.switchSaavnOnly)
 
         findViewById<Button>(R.id.btnNotifPermission).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            openSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+
+        findViewById<Button>(R.id.btnAppInfo).setOnClickListener {
+            openSettings(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
         }
 
         findViewById<Button>(R.id.btnOverlayPermission).setOnClickListener {
@@ -36,7 +49,7 @@ class MainActivity : AppCompatActivity() {
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
             )
-            startActivity(intent)
+            openSettings(intent)
         }
 
         findViewById<Button>(R.id.btnStartOverlay).setOnClickListener {
@@ -55,7 +68,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnStopOverlay).setOnClickListener {
-            startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_STOP))
+            stopService(Intent(this, OverlayService::class.java))
+        }
+
+        // Android 13+: needed so the "overlay running" notification (with its Stop action) is visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun openSettings(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
         }
     }
 

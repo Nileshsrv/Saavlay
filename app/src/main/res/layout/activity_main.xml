@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0E1116"
+    android:fillViewport="true">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="24dp">
 
@@ -36,6 +41,22 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="1. Grant Notification Access" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Greyed out / &quot;Restricted setting&quot;? Open App info, tap the ⋮ menu, choose &quot;Allow restricted settings&quot;, then try step 1 again."
+        android:textColor="#A0AAB8"
+        android:textSize="12sp" />
+
+    <Button
+        android:id="@+id/btnAppInfo"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Open App Info" />
 
     <TextView
         android:id="@+id/statusOverlay"
@@ -77,3 +98,5 @@
         android:text="Stop Overlay" />
 
 </LinearLayout>
+
+</ScrollView>

@@ -54,7 +54,8 @@ class MediaSessionTracker(
     }
 
     fun start() {
-        manager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent)
+        // Throws SecurityException if Notification Access is not (or no longer) granted.
+        runCatching { manager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent) }
         refreshActiveController()
     }
 

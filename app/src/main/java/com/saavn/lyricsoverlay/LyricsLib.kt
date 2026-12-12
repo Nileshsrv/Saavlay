@@ -2,6 +2,7 @@ package com.saavn.lyricsoverlay
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.floor
@@ -140,15 +141,28 @@ object LyricsLib {
 
     private data class HueBin(var w: Double = 0.0, var r: Double = 0.0, var g: Double = 0.0, var b: Double = 0.0)
 
+    private val DEFAULT_THEME = CoverTheme(
+        baseColor = Color.argb(235, 18, 22, 28),
+        glowColor = Color.argb(120, 45, 85, 110),
+        accentColor = Color.rgb(120, 210, 175)
+    )
+
     fun extractCoverTheme(bitmap: Bitmap?): CoverTheme {
-        if (bitmap == null) {
-            return CoverTheme(
-                baseColor = Color.argb(235, 18, 22, 28),
-                glowColor = Color.argb(120, 45, 85, 110),
-                accentColor = Color.rgb(120, 210, 175)
-            )
+        if (bitmap == null || bitmap.isRecycled) return DEFAULT_THEME
+        // Never let a bad/odd artwork bitmap crash the overlay; fall back to the default palette.
+        return runCatching { computeCoverTheme(bitmap) }.getOrDefault(DEFAULT_THEME)
+    }
+
+    private fun computeCoverTheme(bitmap: Bitmap): CoverTheme {
+        // Hardware bitmaps cannot be read pixel-by-pixel; copy to a software bitmap first.
+        val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            bitmap.config == Bitmap.Config.HARDWARE
+        ) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
         }
-        val scaled = Bitmap.createScaledBitmap(bitmap, 48, 48, true)
+        val scaled = Bitmap.createScaledBitmap(source, 48, 48, true)
         val pixels = IntArray(48 * 48)
         scaled.getPixels(pixels, 0, 48, 0, 0, 48, 48)
 
