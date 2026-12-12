@@ -26,6 +26,13 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Verify APK is signed with the repo's fixed debug key
+        run: |
+          EXPECTED=ee58294219c2da7d4e83718bb49c32f05dedbae896573f821eb1814bc87f6794
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee certs.txt
+          grep -q "certificate SHA-256 digest: $EXPECTED" certs.txt
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:

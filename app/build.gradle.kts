@@ -11,11 +11,26 @@ android {
         applicationId = "com.saavn.lyricsoverlay"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.1.1"
+    }
+
+    signingConfigs {
+        // Fixed debug key committed to the repo so every build (local or CI) is signed the same
+        // way and new APKs install over old ones. Debug-only: never use it for a store release.
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storeType = "pkcs12"
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

@@ -29,6 +29,9 @@ Requirements: **JDK 17** and the **Android SDK** (Platform 34). The easiest way 
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+### Updating
+Debug builds are signed with the fixed key in `keystore/debug.keystore`, so a newer APK installs straight over the old one and keeps its permissions. (Versions before 1.1.1 were signed with a random key: uninstall those once before installing 1.1.1 or newer.) This key is public and for debug builds only; don't use it for a Play Store release.
+
 ## First-time setup on the phone
 1. Open **Saavn Lyrics Overlay**.
 2. Tap **1. Grant Notification Access** and enable **Saavn Media Session Listener**.
